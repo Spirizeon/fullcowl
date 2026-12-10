@@ -5,7 +5,7 @@
 
 ### Build security factories for AI-native teams
 
-A production vulnerability fix factory: prove the finding, patch it, verify the fix, require human approval, and attest the merge with Sigstore.
+end-to-end vulnerability fix factories that hunt, analyze, fix and deploy with human-in-loop.
 
 </div>
 

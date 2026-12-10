@@ -1,0 +1,19 @@
+{
+  "id": "cedarline",
+  "name": "Cedarline Health",
+  "industry": "Healthcare SaaS",
+  "compliance": ["HIPAA", "SOC 2 Type II"],
+  "employees": 140,
+  "engineers": 90,
+  "baseline": {
+    "open_findings": 47,
+    "critical": 9,
+    "avg_age_days": 63
+  },
+  "repos": [
+    {"id": "api", "language": "python", "enabled": true},
+    {"id": "worker", "language": "python", "enabled": true},
+    {"id": "shared-lib", "language": "python", "enabled": true},
+    {"id": "web", "language": "typescript", "enabled": false}
+  ]
+}

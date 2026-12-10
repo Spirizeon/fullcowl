@@ -1,0 +1,11 @@
+[project]
+name = "cedarline-common"
+version = "0.4.0"
+description = "Shared models and configuration for Cedarline services"
+requires-python = ">=3.10"
+dependencies = [
+    "PyYAML==5.1",
+]
+
+[tool.setuptools.packages.find]
+include = ["cedarline_common*"]

@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "language": "python",
+  "build": "python3 -m compileall -q cedarline_common",
+  "test": "python3 -m unittest discover -s tests",
+  "repro_dir": "tests",
+  "tier": "T1"
+}

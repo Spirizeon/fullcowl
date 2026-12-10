@@ -1,0 +1,98 @@
+{
+  "cases": [
+    {
+      "id": "api-idor",
+      "repo": "api",
+      "rule": "cedarline/idor-note-read",
+      "file": "app/notes.py",
+      "severity": "high",
+      "title": "IDOR: note read does not check ownership",
+      "repro": {"kind": "test", "path": "tests/security/test_idor.py"},
+      "fix": "fixes/api-idor",
+      "expected": "attested",
+      "approver": "elena",
+      "tier": "T1"
+    },
+    {
+      "id": "worker-sqli",
+      "repo": "worker",
+      "rule": "cedarline/sql-string-format",
+      "file": "jobs/repository.py",
+      "severity": "critical",
+      "title": "SQL injection in job lookup",
+      "repro": {"kind": "test", "path": "tests/security/test_sqli.py"},
+      "fix": "fixes/worker-sqli",
+      "expected": "attested",
+      "approver": "tom",
+      "tier": "T1"
+    },
+    {
+      "id": "shared-lib-pyyaml",
+      "repo": "shared-lib",
+      "rule": "cedarline/vulnerable-dependency",
+      "file": "pyproject.toml",
+      "severity": "high",
+      "title": "Vulnerable dependency: PyYAML 5.1 (CVE-2020-14343)",
+      "repro": {"kind": "dependency"},
+      "fix": "fixes/shared-lib-pyyaml",
+      "expected": "attested",
+      "approver": "priya",
+      "tier": "T1"
+    },
+    {
+      "id": "api-traversal",
+      "repo": "api",
+      "rule": "cedarline/path-traversal-export",
+      "file": "app/export.py",
+      "severity": "high",
+      "title": "Path traversal in document export",
+      "repro": {"kind": "test", "path": "tests/security/test_export_traversal.py"},
+      "fix": "fixes/api-traversal",
+      "expected": "attested",
+      "approver": "elena",
+      "tier": "T1"
+    },
+    {
+      "id": "worker-traversal",
+      "repo": "worker",
+      "rule": "cedarline/path-traversal-export",
+      "file": "jobs/export.py",
+      "severity": "high",
+      "title": "Path traversal in worker export (variant of api-traversal)",
+      "repro": {"kind": "test", "path": "tests/security/test_worker_traversal.py"},
+      "fix": "fixes/worker-traversal",
+      "expected": "attested",
+      "approver": "tom",
+      "variant_of": "api-traversal",
+      "tier": "T1"
+    },
+    {
+      "id": "api-secret",
+      "repo": "api",
+      "rule": "cedarline/aws-access-key",
+      "file": "app/config.py",
+      "severity": "critical",
+      "title": "Hardcoded AWS access key",
+      "repro": null,
+      "fix": null,
+      "expected": "needs_human",
+      "approver": "priya",
+      "reason": "credential rotation required; a code change alone is insufficient",
+      "tier": "T1"
+    },
+    {
+      "id": "api-eval-fp",
+      "repo": "api",
+      "rule": "cedarline/eval-usage",
+      "file": "tests/helpers.py",
+      "severity": "medium",
+      "title": "eval() usage in test helper",
+      "repro": null,
+      "fix": null,
+      "expected": "unproven",
+      "approver": "priya",
+      "reason": "eval() is used only in a test helper and is not attacker-reachable",
+      "tier": "T1"
+    }
+  ]
+}

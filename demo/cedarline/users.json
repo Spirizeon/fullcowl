@@ -1,0 +1,46 @@
+{
+  "users": [
+    {
+      "id": "dana",
+      "name": "Dana Whitfield",
+      "role": "CISO",
+      "approves": []
+    },
+    {
+      "id": "priya",
+      "name": "Priya Raman",
+      "role": "AppSec lead",
+      "approves": ["api", "worker", "shared-lib", "deps"]
+    },
+    {
+      "id": "marcus",
+      "name": "Marcus Bell",
+      "role": "Platform engineer",
+      "approves": []
+    },
+    {
+      "id": "elena",
+      "name": "Elena Sokolova",
+      "role": "Backend lead, api",
+      "approves": ["api"]
+    },
+    {
+      "id": "tom",
+      "name": "Tom Okafor",
+      "role": "Backend lead, worker",
+      "approves": ["worker"]
+    },
+    {
+      "id": "sam",
+      "name": "Sam Ito",
+      "role": "SRE",
+      "approves": []
+    },
+    {
+      "id": "auditor",
+      "name": "External Auditor",
+      "role": "Read-only",
+      "approves": []
+    }
+  ]
+}

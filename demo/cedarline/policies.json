@@ -1,0 +1,15 @@
+{
+  "tier": "T1",
+  "max_diff_lines": 200,
+  "require_tests": true,
+  "enabled_repos": ["api", "worker", "shared-lib"],
+  "never_autofix": [
+    "cedarline/aws-access-key",
+    "cedarline/eval-usage"
+  ],
+  "approvals": {
+    "product_code": "codeowner",
+    "dependency": "appsec",
+    "secret": "appsec"
+  }
+}

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import shlex
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -17,8 +18,8 @@ from .auth import (
     Principal,
     build_oauth,
     csrf_token,
-    new_api_token,
     hash_token,
+    new_api_token,
     principal_from_request,
     session_user,
     verify_csrf,
@@ -144,15 +145,21 @@ async def whoami(principal: Principal = Depends(current_principal)):
 # Web console
 # ---------------------------------------------------------------------------
 @app.get("/", response_class=HTMLResponse)
-async def dashboard(request: Request):
+async def dashboard(request: Request, state: str | None = None, repository_id: str | None = None):
     try:
         principal = await current_principal(request)
     except HTTPException:
         return RedirectResponse("/login", status_code=303)
     runtime = runtime_of(request)
     counts = await runtime.store.dashboard_counts(principal.tenant_id)
-    cases = await runtime.store.list_cases(principal.tenant_id, limit=50)
+    cases = await runtime.store.list_cases(
+        principal.tenant_id,
+        state=state,
+        repository_id=repository_id,
+        limit=50,
+    )
     repositories = await runtime.store.list_repositories(principal.tenant_id)
+    tokens = await runtime.store.list_api_tokens(principal.tenant_id) if principal.role == "admin" else []
     return render(
         request,
         "dashboard.html",
@@ -160,8 +167,172 @@ async def dashboard(request: Request):
         counts=counts,
         cases=cases,
         repositories=repositories,
+        tokens=tokens,
+        selected_state=state or "",
+        selected_repository=repository_id or "",
+        error=request.query_params.get("error"),
+        success=request.query_params.get("success") or request.session.pop("dashboard_success", None),
+        new_api_token=request.session.pop("new_api_token", None),
+        new_api_token_name=request.session.pop("new_api_token_name", None),
         csrf=csrf_token(request),
     )
+
+
+def _form_json(form, name: str, default: dict | None = None) -> dict:
+    raw = str(form.get(name) or "").strip()
+    if not raw:
+        return default or {}
+    try:
+        value = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise HTTPException(status_code=400, detail=f"invalid JSON for {name}: {exc.msg}")
+    if not isinstance(value, dict):
+        raise HTTPException(status_code=400, detail=f"{name} must be a JSON object")
+    return value
+
+
+@app.post("/repositories")
+async def repository_form(request: Request):
+    principal = await current_principal(request)
+    require_decision_role(principal)
+    if principal.is_api_token:
+        raise HTTPException(status_code=403, detail="repository management requires a human session")
+    form = await request.form()
+    verify_csrf(request, str(form.get("csrf") or ""))
+    owner = str(form.get("owner") or "").strip()
+    name = str(form.get("name") or "").strip()
+    if not owner or not name:
+        raise HTTPException(status_code=400, detail="owner and repository name are required")
+    try:
+        installation_id = int(str(form.get("installation_id") or "0"))
+    except ValueError:
+        raise HTTPException(status_code=400, detail="installation_id must be an integer")
+    if installation_id <= 0:
+        raise HTTPException(status_code=400, detail="installation_id is required")
+    test_command_raw = str(form.get("test_command") or "").strip()
+    test_command = shlex.split(test_command_raw) if test_command_raw else None
+    runtime = runtime_of(request)
+    existing = await runtime.store.get_repository_by_name(principal.tenant_id, owner, name)
+    existing_config = dict(existing.get("scanner_config") or {}) if existing else {}
+    scanner_config = dict(existing_config)
+    for scanner in ("semgrep", "trivy", "gitleaks"):
+        section = dict(scanner_config.get(scanner) or {})
+        section["enabled"] = str(form.get(f"scanner_{scanner}") or "") == "on"
+        scanner_config[scanner] = section
+    await runtime.store.upsert_installation(principal.tenant_id, installation_id, owner)
+    await runtime.store.upsert_repository(
+        principal.tenant_id,
+        owner=owner,
+        name=name,
+        installation_id=installation_id,
+        default_branch=str(form.get("default_branch") or "main").strip() or "main",
+        enabled=str(form.get("enabled") or "") == "on",
+        scanner_config=scanner_config,
+        sandbox_image=str(form.get("sandbox_image") or "").strip() or None,
+        test_command=test_command,
+    )
+    return RedirectResponse("/#repositories", status_code=303)
+
+
+@app.post("/scans")
+async def scan_form(request: Request):
+    principal = await current_principal(request)
+    require_decision_role(principal)
+    if principal.is_api_token:
+        raise HTTPException(status_code=403, detail="scan management requires a human session")
+    form = await request.form()
+    verify_csrf(request, str(form.get("csrf") or ""))
+    runtime = runtime_of(request)
+    repository_id = str(form.get("repository_id") or "")
+    repository = await runtime.store.get_repository(principal.tenant_id, repository_id)
+    if not repository:
+        return RedirectResponse("/?error=repository%20not%20found", status_code=303)
+    workflow_id = await orchestration.start_repository_scan(
+        runtime,
+        principal.tenant_id,
+        repository_id,
+        str(form.get("ref") or repository["default_branch"]),
+    )
+    return RedirectResponse(f"/?success=scan%20started%3A%20{workflow_id}", status_code=303)
+
+
+@app.post("/findings")
+async def finding_form(request: Request):
+    principal = await current_principal(request)
+    require_decision_role(principal)
+    if principal.is_api_token:
+        raise HTTPException(status_code=403, detail="finding management requires a human session")
+    form = await request.form()
+    verify_csrf(request, str(form.get("csrf") or ""))
+    runtime = runtime_of(request)
+    repository_id = str(form.get("repository_id") or "")
+    repository = await runtime.store.get_repository(principal.tenant_id, repository_id)
+    if not repository:
+        return RedirectResponse("/?error=repository%20not%20found", status_code=303)
+    try:
+        start_line = int(str(form.get("start_line") or "0") or 0)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="start_line must be an integer")
+    payload = {
+        "scanner": str(form.get("scanner") or "ingest").strip() or "ingest",
+        "rule_id": str(form.get("rule_id") or "").strip(),
+        "severity": str(form.get("severity") or "medium").strip(),
+        "title": str(form.get("title") or "").strip()
+        or str(form.get("rule_id") or "").strip(),
+        "description": str(form.get("description") or "").strip(),
+        "path": str(form.get("path") or "").strip(),
+        "start_line": start_line,
+        "snippet": str(form.get("snippet") or "").strip(),
+        "tier": str(form.get("tier") or "T2").strip(),
+        "repro": _form_json(form, "repro"),
+        "fix": _form_json(form, "fix"),
+    }
+    if not payload["rule_id"]:
+        raise HTTPException(status_code=400, detail="rule_id is required")
+    result = await services.ingest_finding(runtime, principal.tenant_id, repository_id, payload)
+    if result["created"]:
+        await orchestration.start_case(runtime, principal.tenant_id, str(result["case"]["id"]))
+    return RedirectResponse("/?success=finding%20ingested", status_code=303)
+
+
+@app.post("/tokens")
+async def token_form(request: Request):
+    principal = await current_principal(request)
+    if principal.is_api_token:
+        raise HTTPException(status_code=403, detail="token management requires a human session")
+    if principal.role != "admin":
+        raise HTTPException(status_code=403, detail="admin role required")
+    form = await request.form()
+    verify_csrf(request, str(form.get("csrf") or ""))
+    name = str(form.get("name") or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="token name is required")
+    scopes = [str(scope) for scope in form.getlist("scopes")]
+    if not scopes:
+        scopes = ["security_engineer"]
+    runtime = runtime_of(request)
+    token = new_api_token()
+    await runtime.store.create_api_token(
+        principal.tenant_id,
+        name,
+        hash_token(settings, token),
+        scopes,
+        principal.user_id,
+    )
+    request.session["new_api_token"] = token
+    request.session["new_api_token_name"] = name
+    return RedirectResponse("/#tokens", status_code=303)
+
+
+@app.post("/tokens/{token_id}/revoke")
+async def revoke_token_form(request: Request, token_id: str):
+    principal = await current_principal(request)
+    if principal.is_api_token or principal.role != "admin":
+        raise HTTPException(status_code=403, detail="admin role required")
+    form = await request.form()
+    verify_csrf(request, str(form.get("csrf") or ""))
+    await runtime_of(request).store.revoke_api_token(principal.tenant_id, token_id)
+    return RedirectResponse("/#tokens", status_code=303)
 
 
 @app.get("/cases/{case_id}", response_class=HTMLResponse)

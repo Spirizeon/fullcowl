@@ -146,6 +146,34 @@ class Store:
             )
             return await cur.fetchone()
 
+    async def list_api_tokens(self, tenant_id: UUID | str) -> list[dict[str, Any]]:
+        async with self.db.transaction(tenant_id) as conn:
+            cur = await conn.execute(
+                """
+                SELECT id, tenant_id, name, scopes, created_by, created_at,
+                       last_used_at, revoked_at
+                FROM api_tokens
+                WHERE tenant_id = %s
+                ORDER BY created_at DESC
+                """,
+                (tenant_id,),
+            )
+            return list(await cur.fetchall())
+
+    async def revoke_api_token(self, tenant_id: UUID | str, token_id: UUID | str) -> dict[str, Any] | None:
+        async with self.db.transaction(tenant_id) as conn:
+            cur = await conn.execute(
+                """
+                UPDATE api_tokens
+                SET revoked_at = COALESCE(revoked_at, now())
+                WHERE tenant_id = %s AND id = %s
+                RETURNING id, tenant_id, name, scopes, created_by, created_at,
+                          last_used_at, revoked_at
+                """,
+                (tenant_id, token_id),
+            )
+            return await cur.fetchone()
+
     async def get_api_token(self, token_hash: str) -> dict[str, Any] | None:
         async with self.db.system_transaction() as conn:
             cur = await conn.execute(

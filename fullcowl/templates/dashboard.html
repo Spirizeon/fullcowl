@@ -1,67 +1,48 @@
 {% extends "base.html" %}
-{% block title %}Cases · Fullcowl{% endblock %}
+{% block title %}Dashboard · Fullcowl{% endblock %}
 {% block content %}
 <section class="hero">
-  <h1>Fix factory</h1>
-  <p class="lede">Findings become reproducible cases, verified patches, human approvals, and signed evidence.</p>
+  <h1>Fix factory dashboard</h1>
+  <p class="lede">Manage repositories, findings, cases, approvals, and API credentials from one tenant-scoped console.</p>
 </section>
+
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+{% if success %}<div class="success">{{ success }}</div>{% endif %}
 
 <section class="stats">
   {% for state in ["RECEIVED", "TRIAGED", "PROVING", "PATCHING", "VERIFYING", "READY", "APPROVED", "MERGED", "ATTESTED", "NEEDS_HUMAN", "NEEDS_REWORK", "UNPROVEN"] %}
-    <div class="stat">
-      <span class="stat-value">{{ counts.get(state, 0) }}</span>
-      <span class="stat-label">{{ state|replace("_", " ")|lower }}</span>
-    </div>
+    <div class="stat"><span class="stat-value">{{ counts.get(state, 0) }}</span><span class="stat-label">{{ state|replace("_", " ")|lower }}</span></div>
   {% endfor %}
 </section>
 
+<section class="panel" id="cases">
+  <div class="panel-head"><h2>Cases</h2><span class="muted">{{ cases|length }} shown</span></div>
+  <form method="get" action="/" class="filters">
+    <label>State
+      <select name="state"><option value="">All states</option>{% for state in ["RECEIVED","TRIAGED","PROVING","PROVEN","PATCHING","VERIFYING","READY","APPROVED","MERGING","MERGED","ATTESTING","ATTESTED","NEEDS_HUMAN","NEEDS_REWORK","UNPROVEN","REJECTED","CLOSED_FALSE_POSITIVE","FAILED"] %}<option value="{{ state }}" {{ "selected" if selected_state == state else "" }}>{{ state }}</option>{% endfor %}</select>
+    </label>
+    <label>Repository
+      <select name="repository_id"><option value="">All repositories</option>{% for repo in repositories %}<option value="{{ repo.id }}" {{ "selected" if selected_repository == repo.id|string else "" }}>{{ repo.owner }}/{{ repo.name }}</option>{% endfor %}</select>
+    </label>
+    <button type="submit">Apply filters</button>
+  </form>
+  {% if cases %}<div class="table-scroll"><table><thead><tr><th>State</th><th>Finding</th><th>Repository</th><th>Updated</th></tr></thead><tbody>{% for case in cases %}<tr><td><span class="badge state-{{ case.state|lower }}">{{ case.state|replace("_", " ") }}</span></td><td><a href="/cases/{{ case.id }}">{{ case.title }}</a></td><td class="muted">{{ case.repository_id }}</td><td class="muted">{{ case.updated_at }}</td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="empty">No cases match these filters.</p>{% endif %}
+</section>
+
 <section class="grid">
-  <div class="panel">
-    <div class="panel-head">
-      <h2>Cases</h2>
-      <span class="muted">{{ cases|length }} recent</span>
-    </div>
-    {% if cases %}
-    <table>
-      <thead><tr><th>State</th><th>Finding</th><th>Repository</th><th>Updated</th></tr></thead>
-      <tbody>
-      {% for case in cases %}
-        <tr>
-          <td><span class="badge state-{{ case.state|lower }}">{{ case.state|replace("_", " ") }}</span></td>
-          <td><a href="/cases/{{ case.id }}">{{ case.title }}</a></td>
-          <td class="muted">{{ case.repository_id }}</td>
-          <td class="muted">{{ case.updated_at }}</td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-    {% else %}
-      <p class="empty">No cases yet. Register a repository and run a scan, or POST a finding to the API.</p>
-    {% endif %}
+  <div class="panel" id="repositories">
+    <div class="panel-head"><h2>Repositories</h2><span class="muted">{{ repositories|length }} connected</span></div>
+    {% if repositories %}<div class="table-scroll"><table><thead><tr><th>Repository</th><th>Branch</th><th>Enabled</th><th>Scan</th></tr></thead><tbody>{% for repo in repositories %}<tr><td>{{ repo.owner }}/{{ repo.name }}</td><td class="muted">{{ repo.default_branch }}</td><td>{{ "yes" if repo.enabled else "no" }}</td><td><form method="post" action="/scans"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="repository_id" value="{{ repo.id }}"><input type="hidden" name="ref" value="{{ repo.default_branch }}"><button type="submit">Run</button></form></td></tr>{% endfor %}</tbody></table></div>{% endif %}
+    <details class="management-form"><summary>Add or update repository</summary>
+      <form method="post" action="/repositories"><input type="hidden" name="csrf" value="{{ csrf }}"><div class="form-grid"><label>Owner <input name="owner" required placeholder="acme"></label><label>Name <input name="name" required placeholder="api"></label></div><div class="form-grid"><label>GitHub installation ID <input name="installation_id" type="number" min="1" required></label><label>Default branch <input name="default_branch" value="main"></label></div><div class="form-grid"><label>Test command <input name="test_command" placeholder="pytest -q"></label><label>Sandbox image <input name="sandbox_image" placeholder="optional image"></label></div><label class="checkbox"><input type="checkbox" name="enabled" checked> Enabled</label><div class="checkbox-row"><label><input type="checkbox" name="scanner_semgrep" checked> Semgrep</label><label><input type="checkbox" name="scanner_trivy" checked> Trivy</label><label><input type="checkbox" name="scanner_gitleaks" checked> Gitleaks</label></div><button class="primary" type="submit">Save repository</button></form>
+    </details>
   </div>
 
-  <div class="panel">
-    <div class="panel-head"><h2>Repositories</h2></div>
-    {% if repositories %}
-    <table>
-      <thead><tr><th>Repository</th><th>Branch</th><th>Enabled</th></tr></thead>
-      <tbody>
-      {% for repo in repositories %}
-        <tr>
-          <td>{{ repo.owner }}/{{ repo.name }}</td>
-          <td class="muted">{{ repo.default_branch }}</td>
-          <td>{{ "yes" if repo.enabled else "no" }}</td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-    {% else %}
-      <p class="empty">No repositories connected.</p>
-    {% endif %}
-    <pre class="snippet">curl -X POST http://localhost:8000/api/v1/repositories \
-  -H "Authorization: Bearer fc_..." \
-  -H "Content-Type: application/json" \
-  -d '{"owner":"acme","name":"api","installation_id":12345,"default_branch":"main"}'</pre>
+  <div class="panel" id="findings">
+    <div class="panel-head"><h2>Ingest finding</h2><span class="muted">Direct or CI integration</span></div>
+    <form method="post" action="/findings"><input type="hidden" name="csrf" value="{{ csrf }}"><div class="form-grid"><label>Repository<select name="repository_id" required><option value="">Select repository</option>{% for repo in repositories %}<option value="{{ repo.id }}">{{ repo.owner }}/{{ repo.name }}</option>{% endfor %}</select></label><label>Scanner <input name="scanner" value="ingest"></label></div><div class="form-grid"><label>Rule ID <input name="rule_id" required></label><label>Severity <select name="severity"><option>critical</option><option>high</option><option selected>medium</option><option>low</option><option>info</option></select></label></div><label>Title <input name="title"></label><div class="form-grid"><label>Path <input name="path"></label><label>Start line <input name="start_line" type="number" min="0" value="0"></label></div><label>Description <textarea name="description" rows="3"></textarea></label><label>Snippet <textarea name="snippet" rows="2"></textarea></label><div class="form-grid"><label>Repro JSON <textarea name="repro" rows="4" placeholder='{"kind":"test","cmd":["pytest","-q","tests/security/test_x.py"]}'></textarea></label><label>Fix JSON <textarea name="fix" rows="4" placeholder='{"kind":"patch","diff":"..."}'></textarea></label></div><input type="hidden" name="tier" value="T2"><button class="primary" type="submit">Create case</button></form>
   </div>
 </section>
+
+{% if principal.role == "admin" %}<section class="panel" id="tokens"><div class="panel-head"><h2>API tokens</h2><span class="muted">{{ tokens|length }} records</span></div>{% if new_api_token %}<div class="token-secret"><strong>Copy now — this token is shown once:</strong><code>{{ new_api_token }}</code></div>{% endif %}{% if tokens %}<div class="table-scroll"><table><thead><tr><th>Name</th><th>Scopes</th><th>Last used</th><th>Status</th><th></th></tr></thead><tbody>{% for token in tokens %}<tr><td>{{ token.name }}</td><td>{{ token.scopes|join(", ") }}</td><td class="muted">{{ token.last_used_at or "never" }}</td><td>{{ "revoked" if token.revoked_at else "active" }}</td><td>{% if not token.revoked_at %}<form method="post" action="/tokens/{{ token.id }}/revoke"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit">Revoke</button></form>{% endif %}</td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="empty">No API tokens.</p>{% endif %}<details class="management-form"><summary>Create API token</summary><form method="post" action="/tokens"><input type="hidden" name="csrf" value="{{ csrf }}"><label>Name <input name="name" required placeholder="ci-production"></label><div class="checkbox-row"><label><input type="checkbox" name="scopes" value="admin"> admin</label><label><input type="checkbox" name="scopes" value="security_engineer" checked> security_engineer</label><label><input type="checkbox" name="scopes" value="developer"> developer</label></div><button class="primary" type="submit">Create token</button></form></details></section>{% endif %}
 {% endblock %}

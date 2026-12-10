@@ -15,6 +15,10 @@
     <span class="byline">Build security factories for AI-native teams</span>
     <nav>
       {% if principal %}
+        <a href="/#cases">Cases</a>
+        <a href="/#repositories">Repositories</a>
+        <a href="/#findings">Findings</a>
+        {% if principal.role == "admin" %}<a href="/#tokens">Tokens</a>{% endif %}
         <span class="who">{{ principal.email }} · {{ principal.role }}</span>
         <a href="/auth/logout">Sign out</a>
       {% else %}

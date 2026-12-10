@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Cases · Fullcowl{% endblock %}
+{% block content %}
+<section class="hero">
+  <h1>Fix factory</h1>
+  <p class="lede">Findings become reproducible cases, verified patches, human approvals, and signed evidence.</p>
+</section>
+
+<section class="stats">
+  {% for state in ["RECEIVED", "TRIAGED", "PROVING", "PATCHING", "VERIFYING", "READY", "APPROVED", "MERGED", "ATTESTED", "NEEDS_HUMAN", "NEEDS_REWORK", "UNPROVEN"] %}
+    <div class="stat">
+      <span class="stat-value">{{ counts.get(state, 0) }}</span>
+      <span class="stat-label">{{ state|replace("_", " ")|lower }}</span>
+    </div>
+  {% endfor %}
+</section>
+
+<section class="grid">
+  <div class="panel">
+    <div class="panel-head">
+      <h2>Cases</h2>
+      <span class="muted">{{ cases|length }} recent</span>
+    </div>
+    {% if cases %}
+    <table>
+      <thead><tr><th>State</th><th>Finding</th><th>Repository</th><th>Updated</th></tr></thead>
+      <tbody>
+      {% for case in cases %}
+        <tr>
+          <td><span class="badge state-{{ case.state|lower }}">{{ case.state|replace("_", " ") }}</span></td>
+          <td><a href="/cases/{{ case.id }}">{{ case.title }}</a></td>
+          <td class="muted">{{ case.repository_id }}</td>
+          <td class="muted">{{ case.updated_at }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+      <p class="empty">No cases yet. Register a repository and run a scan, or POST a finding to the API.</p>
+    {% endif %}
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><h2>Repositories</h2></div>
+    {% if repositories %}
+    <table>
+      <thead><tr><th>Repository</th><th>Branch</th><th>Enabled</th></tr></thead>
+      <tbody>
+      {% for repo in repositories %}
+        <tr>
+          <td>{{ repo.owner }}/{{ repo.name }}</td>
+          <td class="muted">{{ repo.default_branch }}</td>
+          <td>{{ "yes" if repo.enabled else "no" }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+      <p class="empty">No repositories connected.</p>
+    {% endif %}
+    <pre class="snippet">curl -X POST http://localhost:8000/api/v1/repositories \
+  -H "Authorization: Bearer fc_..." \
+  -H "Content-Type: application/json" \
+  -d '{"owner":"acme","name":"api","installation_id":12345,"default_branch":"main"}'</pre>
+  </div>
+</section>
+{% endblock %}

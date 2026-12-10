@@ -1,87 +1,172 @@
-"""Run demo commands with timeouts and resource limits.
+"""Docker runner with a gVisor runtime.
 
-This is a process sandbox, not a security boundary. On Linux it caps CPU,
-address space, file size and process count. Network isolation needs
-namespaces (unshare) or a microVM and is intentionally left to the
-production design.
+The host Docker daemon is the trust boundary. Fullcowl never runs untrusted
+repository code directly: it mounts a disposable workspace into a container with
+no network, no capabilities, a read-only root filesystem, and a gVisor runtime.
 """
 from __future__ import annotations
 
+import json
 import os
-import resource
 import subprocess
-import sys
-import tempfile
-from dataclasses import dataclass
+import time
+import uuid
+from dataclasses import dataclass, field
 from pathlib import Path
 
-MAX_OUTPUT = 20_000
+from .domain import ExecResult
+from .settings import Settings
+
+
+class SandboxError(RuntimeError):
+    pass
 
 
 @dataclass
-class Result:
-    returncode: int
-    stdout: str
-    stderr: str
-    timed_out: bool = False
-
-    @property
-    def ok(self) -> bool:
-        return self.returncode == 0 and not self.timed_out
-
-    def text(self) -> str:
-        parts = [f"$ exit={self.returncode} timed_out={self.timed_out}"]
-        if self.stdout:
-            parts.append("--- stdout ---\n" + self.stdout[-MAX_OUTPUT:])
-        if self.stderr:
-            parts.append("--- stderr ---\n" + self.stderr[-MAX_OUTPUT:])
-        return "\n".join(parts)
+class SandboxSpec:
+    workspace: Path
+    command: list[str]
+    timeout_seconds: int = 1800
+    network: str = "none"
+    image: str | None = None
+    env: dict[str, str] = field(default_factory=dict)
+    user: str = "10001:10001"
+    label: str = ""
+    workdir: str = "/workspace"
 
 
-def _limits() -> None:
-    try:
-        resource.setrlimit(resource.RLIMIT_CPU, (60, 60))
-        resource.setrlimit(resource.RLIMIT_AS, (1 << 30, 1 << 30))
-        resource.setrlimit(resource.RLIMIT_FSIZE, (10 << 20, 10 << 20))
-        resource.setrlimit(resource.RLIMIT_NPROC, (64, 64))
-    except (ValueError, OSError):
-        pass
+class DockerSandbox:
+    def __init__(self, settings: Settings) -> None:
+        self.settings = settings
 
+    def _base_command(self, spec: SandboxSpec, name: str, image: str) -> list[str]:
+        memory = self.settings.sandbox_memory
+        command = [
+            "docker",
+            "run",
+            "--rm",
+            "--init",
+            "--name",
+            name,
+            "--runtime",
+            self.settings.sandbox_runtime,
+            "--network",
+            spec.network,
+            "--read-only",
+            "--tmpfs",
+            "/tmp:rw,nosuid,nodev,size=512m",
+            "--tmpfs",
+            "/run:rw,nosuid,nodev,size=16m",
+            "--tmpfs",
+            "/dev/shm:rw,nosuid,nodev,size=256m",
+            "--cap-drop",
+            "ALL",
+            "--security-opt",
+            "no-new-privileges",
+            "--pids-limit",
+            str(self.settings.sandbox_pids_limit),
+            "--memory",
+            memory,
+            "--memory-swap",
+            memory,
+            "--cpus",
+            self.settings.sandbox_cpus,
+            "--user",
+            spec.user,
+            "--workdir",
+            spec.workdir,
+            "--env",
+            "HOME=/tmp",
+            "--env",
+            "TMPDIR=/tmp",
+            "--env",
+            "PYTHONDONTWRITEBYTECODE=1",
+            "--env",
+            "CI=1",
+            "--volume",
+            f"{spec.workspace.resolve()}:/workspace:rw",
+        ]
+        if spec.label:
+            command.extend(["--label", f"fullcowl.case={spec.label}"])
+        for key, value in sorted(spec.env.items()):
+            command.extend(["--env", f"{key}={value}"])
+        command.append(image)
+        command.extend(spec.command)
+        return command
 
-def run(cmd: list[str], cwd: str | Path, timeout: int = 120) -> Result:
-    cwd = Path(cwd)
-    home = tempfile.mkdtemp(prefix="fullcowl-home-")
-    env = {
-        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
-        "HOME": home,
-        "PYTHONPATH": ".",
-        "PYTHONDONTWRITEBYTECODE": "1",
-        "PYTHONHASHSEED": "0",
-        "LANG": "C.UTF-8",
-        "LC_ALL": "C.UTF-8",
-        "TZ": "UTC",
-        "GIT_TERMINAL_PROMPT": "0",
-        "http_proxy": "http://127.0.0.1:9",
-        "https_proxy": "http://127.0.0.1:9",
-    }
-    try:
-        proc = subprocess.run(
-            cmd,
-            cwd=str(cwd),
-            env=env,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            preexec_fn=_limits if sys.platform.startswith("linux") else None,
-        )
-        return Result(proc.returncode, proc.stdout or "", proc.stderr or "")
-    except subprocess.TimeoutExpired as exc:
-        out = exc.stdout or ""
-        err = exc.stderr or ""
-        if isinstance(out, bytes):
-            out = out.decode("utf-8", "replace")
-        if isinstance(err, bytes):
-            err = err.decode("utf-8", "replace")
-        return Result(124, out, err, timed_out=True)
-    except OSError as exc:
-        return Result(127, "", str(exc))
+    def run(self, spec: SandboxSpec) -> ExecResult:
+        image = spec.image or self.settings.sandbox_image
+        name = f"fullcowl-{uuid.uuid4().hex[:16]}"
+        command = self._base_command(spec, name, image)
+        started = time.monotonic()
+        try:
+            proc = subprocess.run(
+                command,
+                capture_output=True,
+                text=True,
+                timeout=spec.timeout_seconds + 60,
+            )
+            duration = int((time.monotonic() - started) * 1000)
+            return ExecResult(
+                command=command,
+                returncode=proc.returncode,
+                stdout=proc.stdout or "",
+                stderr=proc.stderr or "",
+                duration_ms=duration,
+            )
+        except subprocess.TimeoutExpired as exc:
+            self._kill(name)
+            duration = int((time.monotonic() - started) * 1000)
+            stdout = exc.stdout or ""
+            stderr = exc.stderr or ""
+            if isinstance(stdout, bytes):
+                stdout = stdout.decode("utf-8", "replace")
+            if isinstance(stderr, bytes):
+                stderr = stderr.decode("utf-8", "replace")
+            return ExecResult(
+                command=command,
+                returncode=124,
+                stdout=stdout,
+                stderr=stderr,
+                timed_out=True,
+                duration_ms=duration,
+            )
+        except OSError as exc:
+            raise SandboxError(f"cannot execute docker: {exc}") from exc
+
+    def _kill(self, name: str) -> None:
+        try:
+            subprocess.run(
+                ["docker", "rm", "--force", name],
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+        except OSError:
+            pass
+
+    def preflight(self) -> dict[str, object]:
+        try:
+            proc = subprocess.run(
+                ["docker", "info", "--format", "{{json .Runtimes}}"],
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=True,
+            )
+        except (OSError, subprocess.CalledProcessError) as exc:
+            raise SandboxError(f"docker is not reachable: {exc}") from exc
+        try:
+            runtimes = json.loads(proc.stdout)
+        except json.JSONDecodeError as exc:
+            raise SandboxError(f"cannot parse docker runtimes: {proc.stdout!r}") from exc
+        if self.settings.sandbox_runtime not in runtimes:
+            raise SandboxError(
+                f"runtime {self.settings.sandbox_runtime!r} is not registered with Docker; "
+                f"available: {sorted(runtimes)}. Install gVisor with `runsc install` and restart Docker."
+            )
+        return {"runtimes": sorted(runtimes), "runtime": self.settings.sandbox_runtime}
+
+    def environment(self) -> dict[str, str]:
+        return {"DOCKER_HOST": os.environ.get("DOCKER_HOST", "")}

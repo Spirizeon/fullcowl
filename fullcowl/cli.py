@@ -1,123 +1,206 @@
-"""Command line entry point: python3 -m fullcowl <command>."""
+"""Command line entry point."""
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import sys
-import time
+from pathlib import Path
 
-from . import bundle, db, demo as demo_mod, pipeline, seed, web
-
-
-def _print_cases(cases: list[dict]) -> None:
-    if not cases:
-        print("no cases")
-        return
-    print(f"{'case':<22} {'state':<20} {'repo':<12} title")
-    for case in cases:
-        print(f"{case['id']:<22} {case['state']:<20} {case['repo_id']:<12} {case['title']}")
+from .auth import hash_token, new_api_token
+from .observability import configure_logging
+from .runtime import build_runtime, close_runtime
+from .settings import get_settings
 
 
-def _active() -> list[dict]:
-    return db.rows(
-        "SELECT * FROM cases WHERE state IN ('QUEUED','RECEIVED','NEEDS_REWORK') ORDER BY rowid"
-    )
+def _settings():
+    settings = get_settings()
+    configure_logging(settings)
+    return settings
+
+
+async def _seed(args: argparse.Namespace) -> int:
+    settings = _settings()
+    runtime = await build_runtime(settings)
+    try:
+        tenant = await runtime.store.get_tenant_by_slug(args.tenant)
+        if not tenant:
+            tenant = await runtime.store.create_tenant(args.tenant, args.tenant)
+        token = new_api_token()
+        row = await runtime.store.create_api_token(
+            tenant["id"],
+            args.name,
+            hash_token(settings, token),
+            args.scope,
+            None,
+        )
+        print(json.dumps({"tenant": tenant, "token": token, "record": row}, default=str, indent=2))
+        print("\nStore this token now; it cannot be recovered.", file=sys.stderr)
+        return 0
+    finally:
+        await close_runtime(runtime)
+
+
+async def _role(args: argparse.Namespace) -> int:
+    settings = _settings()
+    runtime = await build_runtime(settings)
+    try:
+        tenant = await runtime.store.get_tenant_by_slug(args.tenant)
+        if not tenant:
+            print(f"tenant {args.tenant!r} does not exist", file=sys.stderr)
+            return 1
+        user = await runtime.store.set_user_role(tenant["id"], args.email, args.role)
+        if not user:
+            print(f"no user with email {args.email!r} in tenant {args.tenant!r}", file=sys.stderr)
+            return 1
+        print(json.dumps({"user": user}, default=str, indent=2))
+        return 0
+    finally:
+        await close_runtime(runtime)
+
+
+async def _scan(args: argparse.Namespace) -> int:
+    settings = _settings()
+    runtime = await build_runtime(settings, with_temporal=True)
+    try:
+        from . import orchestration
+
+        workflow_id = await orchestration.start_repository_scan(
+            runtime, args.tenant, args.repository, args.ref
+        )
+        print(workflow_id)
+        return 0
+    finally:
+        await close_runtime(runtime)
+
+
+async def _case(args: argparse.Namespace) -> int:
+    settings = _settings()
+    runtime = await build_runtime(settings, with_temporal=True)
+    try:
+        from . import orchestration
+
+        workflow_id = await orchestration.start_case(runtime, args.tenant, args.case)
+        print(workflow_id)
+        return 0
+    finally:
+        await close_runtime(runtime)
+
+
+async def _attest(args: argparse.Namespace) -> int:
+    settings = _settings()
+    runtime = await build_runtime(settings)
+    try:
+        from . import services
+
+        updated = await services.attest(runtime, args.tenant, args.case)
+        print(json.dumps({"case": updated}, default=str, indent=2))
+        return 0
+    finally:
+        await close_runtime(runtime)
+
+
+async def _status(args: argparse.Namespace) -> int:
+    settings = _settings()
+    runtime = await build_runtime(settings, with_temporal=True)
+    try:
+        from . import orchestration
+
+        print(json.dumps(await orchestration.case_status(runtime, args.case), indent=2))
+        return 0
+    finally:
+        await close_runtime(runtime)
+
+
+async def _verify(args: argparse.Namespace) -> int:
+    settings = _settings()
+    from .attest import Attestor
+
+    attestor = Attestor(settings)
+    verified = attestor.verify(Path(args.blob), Path(args.bundle))
+    print(json.dumps({"verified": verified}))
+    return 0 if verified else 1
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        prog="fullcowl",
-        description="Local vulnerability fix factory (Cedarline demo tenant).",
-    )
+    parser = argparse.ArgumentParser(prog="fullcowl")
+    parser.add_argument("--version", action="version", version="fullcowl 0.2.0")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    sub.add_parser("seed", help="create the Cedarline tenant, repos and findings")
-    sub.add_parser("scan", help="scan enabled repos and ingest new findings")
-    sub.add_parser("list", help="list cases")
-    sub.add_parser("metrics", help="print case counts")
-    sub.add_parser("demo", help="run the full Cedarline demo")
-    sub.add_parser("work", help="process every queued case")
+    api = sub.add_parser("api", help="run the FastAPI server")
+    api.add_argument("--host", default="0.0.0.0")
+    api.add_argument("--port", type=int, default=8000)
 
-    run = sub.add_parser("run", help="run one case, or every queued case")
-    run.add_argument("case_id", nargs="?")
-    run.add_argument("--all", action="store_true")
+    sub.add_parser("worker", help="run the Temporal worker")
+    sub.add_parser("migrate", help="apply database migrations")
 
-    approve = sub.add_parser("approve", help="approve a READY case and attest it")
-    approve.add_argument("case_id")
-    approve.add_argument("--as", dest="actor", required=True)
-    approve.add_argument("--reason", default="")
+    seed = sub.add_parser("seed", help="create a tenant and an API token")
+    seed.add_argument("--tenant", default="default")
+    seed.add_argument("--name", default="bootstrap")
+    seed.add_argument("--scope", action="append", default=["admin"])
 
-    reject = sub.add_parser("reject", help="reject a case")
-    reject.add_argument("case_id")
-    reject.add_argument("--as", dest="actor", required=True)
-    reject.add_argument("--reason", default="")
+    role = sub.add_parser("role", help="set a user's role in a tenant")
+    role.add_argument("--tenant", default="default")
+    role.add_argument("--email", required=True)
+    role.add_argument(
+        "--role",
+        required=True,
+        choices=["admin", "security_engineer", "developer", "auditor"],
+    )
 
-    close = sub.add_parser("close", help="close an unproven case as a false positive")
-    close.add_argument("case_id")
-    close.add_argument("--as", dest="actor", required=True)
-    close.add_argument("--reason", default="")
+    scan = sub.add_parser("scan", help="start a repository scan workflow")
+    scan.add_argument("--tenant", required=True)
+    scan.add_argument("--repository", required=True)
+    scan.add_argument("--ref", default="main")
 
-    verify = sub.add_parser("verify", help="verify a bundle offline")
-    verify.add_argument("path")
+    case = sub.add_parser("case", help="start or resume a case workflow")
+    case.add_argument("--tenant", required=True)
+    case.add_argument("--case", required=True)
 
-    serve = sub.add_parser("serve", help="start the local web UI")
-    serve.add_argument("--port", type=int, default=8080)
+    status = sub.add_parser("status", help="query a case workflow")
+    status.add_argument("--case", required=True)
+
+    attest = sub.add_parser("attest", help="retry attestation for a merged case")
+    attest.add_argument("--tenant", required=True)
+    attest.add_argument("--case", required=True)
+
+    verify = sub.add_parser("verify", help="verify a Sigstore evidence bundle")
+    verify.add_argument("--bundle", required=True)
+    verify.add_argument("--blob", required=True)
 
     args = parser.parse_args(argv)
+    if args.command == "api":
+        import uvicorn
 
-    try:
-        if args.command == "seed":
-            print(json.dumps(seed.seed(), indent=2))
-        elif args.command == "scan":
-            created = pipeline.ingest_scan()
-            print(json.dumps({"created": created}, indent=2))
-        elif args.command == "list":
-            _print_cases(db.rows("SELECT * FROM cases ORDER BY rowid"))
-        elif args.command == "run":
-            targets = _active() if args.all or not args.case_id else [
-                db.one("SELECT * FROM cases WHERE id=?", (args.case_id,))
-            ]
-            if not targets or targets[0] is None:
-                print("no matching case", file=sys.stderr)
-                return 1
-            for case in targets:
-                result = pipeline.run_case(case["id"])
-                print(f"{result['id']:<22} {result['state']:<20} {result.get('reason') or ''}")
-        elif args.command == "work":
-            while True:
-                targets = _active()
-                if not targets:
-                    break
-                for case in targets:
-                    result = pipeline.run_case(case["id"])
-                    print(f"{result['id']:<22} {result['state']:<20} {result.get('reason') or ''}")
-                time.sleep(0.1)
-        elif args.command == "approve":
-            result = pipeline.approve_case(args.case_id, args.actor, args.reason)
-            print(f"{result['id']} -> {result['state']} commit={result.get('commit_sha') or '-'}")
-        elif args.command == "reject":
-            result = pipeline.reject_case(args.case_id, args.actor, args.reason)
-            print(f"{result['id']} -> {result['state']}")
-        elif args.command == "close":
-            result = pipeline.close_false_positive(args.case_id, args.actor, args.reason)
-            print(f"{result['id']} -> {result['state']}")
-        elif args.command == "verify":
-            result = bundle.verify_bundle(args.path)
-            print(json.dumps(result, indent=2))
-            return 0 if result["valid"] else 1
-        elif args.command == "metrics":
-            print(json.dumps(pipeline.metrics(), indent=2))
-        elif args.command == "demo":
-            result = demo_mod.run()
-            return 0 if result["bundles_valid"] else 1
-        elif args.command == "serve":
-            web.serve(args.port)
-        else:
-            parser.error("unknown command")
-    except Exception as exc:  # noqa: BLE001
-        print(f"error: {exc}", file=sys.stderr)
-        return 1
-    return 0
+        uvicorn.run("fullcowl.api:app", host=args.host, port=args.port)
+        return 0
+    if args.command == "worker":
+        from .worker import main as worker_main
+
+        asyncio.run(worker_main())
+        return 0
+    if args.command == "migrate":
+        from alembic import command
+        from alembic.config import Config
+
+        command.upgrade(Config("alembic.ini"), "head")
+        return 0
+    if args.command == "seed":
+        return asyncio.run(_seed(args))
+    if args.command == "role":
+        return asyncio.run(_role(args))
+    if args.command == "scan":
+        return asyncio.run(_scan(args))
+    if args.command == "case":
+        return asyncio.run(_case(args))
+    if args.command == "status":
+        return asyncio.run(_status(args))
+    if args.command == "attest":
+        return asyncio.run(_attest(args))
+    if args.command == "verify":
+        return asyncio.run(_verify(args))
+    parser.error("unknown command")
+    return 2
 
 
 if __name__ == "__main__":

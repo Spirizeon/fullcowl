@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Sign in · Fullcowl{% endblock %}
+{% block content %}
+<section class="login">
+  <h1>Sign in</h1>
+  <p class="lede">Fullcowl uses your organization's OIDC provider. CI systems use scoped API tokens.</p>
+  {% if oidc_enabled %}
+    <a class="button primary" href="/auth/login">Continue with SSO</a>
+  {% else %}
+    <div class="error">OIDC is not configured. Set <code>FULLCOWL_OIDC_*</code> to enable the console, or use an API token with the JSON API.</div>
+  {% endif %}
+  <pre class="snippet">curl http://localhost:8000/api/v1/cases \
+  -H "Authorization: Bearer fc_..."</pre>
+</section>
+{% endblock %}

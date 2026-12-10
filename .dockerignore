@@ -1,0 +1,13 @@
+.git
+.gitignore
+.env
+secrets
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+data
+workspaces
+artifacts
+docs/demo.svg

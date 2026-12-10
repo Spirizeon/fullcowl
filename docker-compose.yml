@@ -1,0 +1,225 @@
+name: fullcowl
+
+x-build: &build
+  build:
+    context: .
+    dockerfile: Dockerfile
+  image: fullcowl/fullcowl:0.2.0
+  env_file: .env
+  networks: [fullcowl]
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: fullcowl
+      POSTGRES_USER: fullcowl
+      POSTGRES_PASSWORD: fullcowl
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fullcowl -d fullcowl"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [fullcowl]
+
+  temporal:
+    image: temporalio/auto-setup:1.25.2
+    environment:
+      DB: postgres12
+      DB_PORT: 5432
+      POSTGRES_USER: fullcowl
+      POSTGRES_PWD: fullcowl
+      POSTGRES_SEEDS: postgres
+      DYNAMIC_CONFIG_FILE_PATH: config/dynamicconfig/development-sql.yaml
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "7233:7233"
+    networks: [fullcowl]
+
+  temporal-ui:
+    image: temporalio/ui:2.31.2
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_CORS_ORIGINS: http://localhost:8080
+    depends_on: [temporal]
+    ports:
+      - "8080:8080"
+    networks: [fullcowl]
+
+  opa:
+    image: openpolicyagent/opa:0.70.0
+    command: ["run", "--server", "--log-level=info", "/policies"]
+    volumes:
+      - ./policies:/policies:ro
+    ports:
+      - "8181:8181"
+    networks: [fullcowl]
+
+  minio:
+    image: minio/minio:RELEASE.2024-10-13T13-34-11Z
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: fullcowl
+      MINIO_ROOT_PASSWORD: fullcowl-secret
+    volumes:
+      - miniodata:/data
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [fullcowl]
+
+  minio-init:
+    image: minio/mc:RELEASE.2024-10-08T09-37-26Z
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 fullcowl fullcowl-secret &&
+      mc mb --ignore-existing local/fullcowl &&
+      exit 0
+      "
+    networks: [fullcowl]
+
+  migrate:
+    <<: *build
+    restart: "no"
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [fullcowl]
+
+  api:
+    <<: *build
+    command: ["uvicorn", "fullcowl.api:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      FULLCOWL_DATABASE_URL: postgresql://fullcowl:fullcowl@postgres:5432/fullcowl
+      FULLCOWL_TEMPORAL_ADDRESS: temporal:7233
+      FULLCOWL_OPA_URL: http://opa:8181
+      FULLCOWL_S3_ENDPOINT: http://minio:9000
+      FULLCOWL_OTEL_ENDPOINT: http://otel-collector:4317
+      FULLCOWL_WORKSPACE_ROOT: /var/lib/fullcowl/workspaces
+      DOCKER_HOST: tcp://docker-socket-proxy:2375
+    volumes:
+      - workspaces:/var/lib/fullcowl/workspaces
+      - ./secrets:/run/secrets:ro
+    ports:
+      - "8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      temporal:
+        condition: service_started
+      opa:
+        condition: service_started
+      minio:
+        condition: service_healthy
+      otel-collector:
+        condition: service_started
+    networks: [fullcowl]
+
+  worker:
+    <<: *build
+    command: ["python", "-m", "fullcowl", "worker"]
+    environment:
+      FULLCOWL_DATABASE_URL: postgresql://fullcowl:fullcowl@postgres:5432/fullcowl
+      FULLCOWL_TEMPORAL_ADDRESS: temporal:7233
+      FULLCOWL_OPA_URL: http://opa:8181
+      FULLCOWL_S3_ENDPOINT: http://minio:9000
+      FULLCOWL_OTEL_ENDPOINT: http://otel-collector:4317
+      FULLCOWL_WORKSPACE_ROOT: /var/lib/fullcowl/workspaces
+      DOCKER_HOST: tcp://docker-socket-proxy:2375
+    volumes:
+      - workspaces:/var/lib/fullcowl/workspaces
+      - scannercache:/var/cache/fullcowl/scanners
+      - ./secrets:/run/secrets:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      temporal:
+        condition: service_started
+      opa:
+        condition: service_started
+      minio:
+        condition: service_healthy
+      docker-socket-proxy:
+        condition: service_started
+    networks: [fullcowl]
+
+  docker-socket-proxy:
+    image: tecnativa/docker-socket-proxy:0.3.0
+    environment:
+      CONTAINERS: 1
+      IMAGES: 1
+      EXEC: 1
+      POST: 1
+      VOLUMES: 1
+      NETWORKS: 1
+      INFO: 1
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [fullcowl]
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.115.1
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./deploy/otel-collector-config.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+      - "8889:8889"
+    networks: [fullcowl]
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "16686:16686"
+    networks: [fullcowl]
+
+  prometheus:
+    image: prom/prometheus:v3.0.1
+    volumes:
+      - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - promdata:/prometheus
+    ports:
+      - "9090:9090"
+    networks: [fullcowl]
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: fullcowl
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafanadata:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    depends_on: [prometheus]
+    networks: [fullcowl]
+
+volumes:
+  pgdata:
+  miniodata:
+  workspaces:
+  scannercache:
+  promdata:
+  grafanadata:
+
+networks:
+  fullcowl:
+    driver: bridge

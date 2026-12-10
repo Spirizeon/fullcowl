@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Fullcowl{% endblock %}</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">
+      <span class="mark">◈</span>
+      <span>Fullcowl</span>
+    </a>
+    <span class="byline">Build security factories for AI-native teams</span>
+    <nav>
+      {% if principal %}
+        <span class="who">{{ principal.email }} · {{ principal.role }}</span>
+        <a href="/auth/logout">Sign out</a>
+      {% else %}
+        <a href="/login">Sign in</a>
+      {% endif %}
+    </nav>
+  </header>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+  <footer>
+    <span>Evidence is signed with Sigstore. Every merge has a human approval.</span>
+  </footer>
+</body>
+</html>

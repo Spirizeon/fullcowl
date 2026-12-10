@@ -1,0 +1,9 @@
+{
+  "fullcowl": {
+    "config": {
+      "max_diff_lines": 200,
+      "approver_roles": ["admin", "security_engineer"],
+      "allowed_paths": []
+    }
+  }
+}

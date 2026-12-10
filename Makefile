@@ -1,20 +1,37 @@
-.PHONY: seed demo test serve verify clean
+.PHONY: install dev api worker migrate seed test lint fmt runner compose-up compose-down
+
+install:
+	pip install -e .
+
+dev:
+	pip install -e ".[dev]"
+
+api:
+	uvicorn fullcowl.api:app --host 0.0.0.0 --port 8000 --reload
+
+worker:
+	python -m fullcowl worker
+
+migrate:
+	alembic upgrade head
 
 seed:
-	python3 -m fullcowl seed
-
-demo:
-	python3 -m fullcowl demo
+	python -m fullcowl seed
 
 test:
-	python3 -m unittest discover -s tests -v
+	pytest -q
 
-serve:
-	python3 -m fullcowl serve
+lint:
+	ruff check fullcowl tests
 
-verify:
-	@test -n "$(BUNDLE)" || (echo "usage: make verify BUNDLE=data/bundles/<case>" && exit 1)
-	python3 -m fullcowl verify $(BUNDLE)
+fmt:
+	ruff format fullcowl tests
 
-clean:
-	rm -rf data
+runner:
+	docker build -f deploy/runner/Dockerfile -t ghcr.io/fullcowl/runner:0.2.0 .
+
+compose-up:
+	docker compose up --build
+
+compose-down:
+	docker compose down -v

@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-label="fullcowl demo terminal">
+  <rect width="1600" height="900" fill="#0d1117"/>
+  <rect x="24" y="24" width="1552" height="852" rx="14" fill="#161b22" stroke="#30363d"/>
+  <rect x="24" y="24" width="1552" height="52" rx="14" fill="#21262d"/>
+  <rect x="24" y="62" width="1552" height="14" fill="#21262d"/>
+  <circle cx="52" cy="50" r="7" fill="#f85149"/>
+  <circle cx="76" cy="50" r="7" fill="#d29922"/>
+  <circle cx="100" cy="50" r="7" fill="#3fb950"/>
+  <text x="800" y="56" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="17" fill="#8b949e">fullcowl — cedarline demo</text>
+
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="21" xml:space="preserve">
+    <text x="64" y="122" fill="#58a6ff">$ python3 -m fullcowl demo</text>
+    <text x="64" y="158" fill="#c9d1d9">Seeded Cedarline Health: 4 repos, 7 findings, 7 cases</text>
+    <text x="64" y="194" fill="#30363d">------------------------------------------------------------------------</text>
+
+    <text x="64" y="230" fill="#c9d1d9">  api-idor</text><text x="340" y="230" fill="#d29922">READY</text>
+    <text x="64" y="262" fill="#c9d1d9">  worker-sqli</text><text x="340" y="262" fill="#d29922">READY</text>
+    <text x="64" y="294" fill="#c9d1d9">  shared-lib-pyyaml</text><text x="340" y="294" fill="#d29922">READY</text>
+    <text x="64" y="326" fill="#c9d1d9">  api-traversal</text><text x="340" y="326" fill="#d29922">READY</text>
+    <text x="64" y="358" fill="#c9d1d9">  worker-traversal</text><text x="340" y="358" fill="#d29922">READY</text>
+    <text x="64" y="390" fill="#c9d1d9">  api-secret</text><text x="340" y="390" fill="#f85149">NEEDS_HUMAN</text><text x="560" y="390" fill="#8b949e">credential rotation required</text>
+    <text x="64" y="422" fill="#c9d1d9">  api-eval-fp</text><text x="340" y="422" fill="#f85149">UNPROVEN</text><text x="560" y="422" fill="#8b949e">not attacker-reachable</text>
+
+    <text x="64" y="458" fill="#30363d">------------------------------------------------------------------------</text>
+    <text x="64" y="494" fill="#c9d1d9">  approved api-idor</text><text x="450" y="494" fill="#8b949e">by elena</text><text x="640" y="494" fill="#3fb950">ATTESTED</text>
+    <text x="64" y="526" fill="#c9d1d9">  approved worker-sqli</text><text x="450" y="526" fill="#8b949e">by tom</text><text x="640" y="526" fill="#3fb950">ATTESTED</text>
+    <text x="64" y="558" fill="#c9d1d9">  approved shared-lib-pyyaml</text><text x="450" y="558" fill="#8b949e">by priya</text><text x="640" y="558" fill="#3fb950">ATTESTED</text>
+    <text x="64" y="590" fill="#c9d1d9">  approved api-traversal</text><text x="450" y="590" fill="#8b949e">by elena</text><text x="640" y="590" fill="#3fb950">ATTESTED</text>
+    <text x="64" y="622" fill="#c9d1d9">  approved worker-traversal</text><text x="450" y="622" fill="#8b949e">by tom</text><text x="640" y="622" fill="#3fb950">ATTESTED</text>
+    <text x="64" y="654" fill="#c9d1d9">  closed   api-eval-fp</text><text x="450" y="654" fill="#8b949e">by priya</text><text x="640" y="654" fill="#3fb950">CLOSED_FALSE_POSITIVE</text>
+
+    <text x="64" y="690" fill="#30363d">------------------------------------------------------------------------</text>
+    <text x="64" y="726" fill="#c9d1d9">  bundle   api-idor</text><text x="520" y="726" fill="#3fb950">valid=True</text><text x="700" y="726" fill="#8b949e">ok</text>
+    <text x="64" y="758" fill="#c9d1d9">  bundle   worker-sqli</text><text x="520" y="758" fill="#3fb950">valid=True</text><text x="700" y="758" fill="#8b949e">ok</text>
+    <text x="64" y="790" fill="#c9d1d9">  bundle   shared-lib-pyyaml</text><text x="520" y="790" fill="#3fb950">valid=True</text><text x="700" y="790" fill="#8b949e">ok</text>
+
+    <text x="64" y="826" fill="#30363d">========================================================================</text>
+    <text x="64" y="856" fill="#8b949e">  attested: 5  closed: 6  engineer-hours saved: 45</text>
+  </g>
+</svg>

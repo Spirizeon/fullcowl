@@ -109,6 +109,123 @@ The evidence is the product: finding, reproduction, patch digest, verification r
 policy decisions, approval identity, merge commit, and a Sigstore bundle that verifies
 offline.
 
+## System design
+
+Fullcowl is split into a small control plane, an isolated execution plane, and an
+evidence plane. The control plane decides what should happen; the execution plane
+touches untrusted repository code; the evidence plane makes the result verifiable after
+the case is closed.
+
+```text
+                         GitHub App / CI / browser
+                                    |
+                                    v
+                         +----------------------+
+                         |  FastAPI (api)       |
+                         |  auth, API, webhook  |
+                         +----+-----------+-----+
+                              |           |
+                    Temporal  |           |  Postgres
+                    client    |           |  (RLS + audit)
+                              v           v
+                    +----------------+  +----------------+
+                    | Temporal       |  | Postgres       |
+                    | server + UI    |  | tenant rows    |
+                    +-------+--------+  +----------------+
+                            |
+                            | task queues
+                            v
+                    +----------------+
+                    | Worker         |
+                    | CaseWorkflow   |
+                    +--+---+---+---+--+
+                       |   |   |   |
+             +---------+   |   |   +----------+
+             |             |   |              |
+             v             v   v              v
+      +-----------+  +--------+  +------+  +----------+
+      | Scanners  |  | Docker |  | OPA  |  | S3/MinIO |
+      | Semgrep   |  | gVisor |  | Rego |  | evidence |
+      | Trivy     |  | runner |  |      |  | patches  |
+      | Gitleaks  |  +--------+  +------+  +----------+
+      +-----------+       |
+                          v
+                    GitHub App
+                    branch -> PR -> merge
+
+                    cosign + in-toto
+                    signs evidence.tar.gz
+```
+
+### Control plane
+
+The API process owns authentication, tenant resolution, GitHub webhook validation, and
+the server-rendered console. It never executes repository code. It starts Temporal
+workflows and sends approval, rejection, or close signals. Postgres is the source of
+truth for case state, runs, approvals, and the audit trail.
+
+Temporal owns the long-running state machine. `CaseWorkflow` is deterministic and does
+no I/O directly. Every station is an activity with its own timeout and retry policy.
+If a worker dies, Temporal replays the workflow and resumes at the last completed
+activity. Approval is a workflow signal, not an API-side database update, so a case
+cannot skip the human gate by racing the worker.
+
+### Execution plane
+
+The worker is the only process that talks to the Docker socket proxy. Repository code
+runs in a disposable container with `--runtime=runsc`, no network, a read-only root,
+dropped capabilities, bounded CPU/memory/PIDs, and a workspace owned by the worker UID.
+The host Docker daemon is the trust boundary; the worker is never given the raw socket.
+
+Each station re-clones the repository into a fresh workspace and re-applies the patch
+artifact before running a command. The repro must fail on the base commit and pass after
+the patch. Verification is independent: repro, rescan, differential findings, test
+regressions, and diff size. A fix is never trusted because a patch generator produced it.
+
+### Evidence plane
+
+The patch, evidence tarball, in-toto statement, and Sigstore bundle are written to
+S3/MinIO under a tenant/case prefix. The tarball is deterministic: sorted entries,
+zeroed timestamps, root ownership, fixed modes, and a gzip header with `mtime=0`.
+cosign signs the evidence blob with `attest-blob`; the signature is verified immediately
+and can be verified again offline with `verify-blob-attestation`.
+
+Evidence is append-only by convention. Operators should not rewrite a case record after
+attestation; a regression opens a new case and leaves the old bundle intact.
+
+### Data model and tenancy
+
+Every tenant-owned table carries `tenant_id`. Postgres row-level security is forced, and
+each transaction sets `app.tenant_id` locally. Bootstrap and webhook lookups use a
+separate `app.system` transaction for installation-to-tenant mapping only. There is no
+unscoped case query.
+
+The main records are `tenants`, `users`, `api_tokens`, `github_installations`,
+`repositories`, `findings`, `cases`, `runs`, `approvals`, `artifacts`, and
+`audit_events`. A case is uniquely tied to a finding, so a retry reuses the same case
+instead of creating a duplicate.
+
+### Trust boundaries
+
+| Boundary | Trust decision |
+|---|---|
+| Browser -> API | OIDC session plus CSRF for form decisions; API tokens for CI |
+| GitHub -> webhook | HMAC-SHA256 over the raw body, constant-time comparison |
+| Scanner -> finding | Untrusted input; normalized and re-checked by the prove oracle |
+| Repository -> worker | Untrusted code; gVisor, no network, disposable workspace |
+| Worker -> policy | Fail closed; timeout, non-2xx, or undefined result denies |
+| Approval -> merge | Human identity with an allowed role; API tokens cannot approve |
+| Merge -> evidence | Signed tarball, verified immediately and offline-verifiable |
+
+### Design invariants
+
+1. No patch without a failing reproduction on the base commit.
+2. No auto-patch for secrets; rotate the credential instead.
+3. No merge without a human approval signal and a passing verification report.
+4. No policy outage means `allow`; an unavailable OPA denies.
+5. No cross-tenant query without an explicit tenant or system context.
+6. No mutable evidence after attestation.
+
 ## Pipeline
 
 ```

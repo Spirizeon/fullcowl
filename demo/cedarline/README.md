@@ -35,4 +35,7 @@ fix factory end to end.
 7. `api-eval-fp` — unproven, closed as a false positive.
 
 Everything here is fake. The AWS key is AWS's published example value and
-does not grant access.
+does not grant access. The pinned `PyYAML==5.1` in `shared-lib` is also
+intentional: it is the vulnerable dependency the demo proves and upgrades.
+GitHub may raise a Dependabot alert for it; that alert is the demo working as
+intended.

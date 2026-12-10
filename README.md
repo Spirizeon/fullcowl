@@ -1,6 +1,5 @@
 <div align="center">
-
-<img width="128" alt="fullcowl" src="docs/icon.svg" />
+<img width="500" alt="Gemini_Generated_Image_bks7cpbks7cpbks7-Photoroom" src="https://github.com/user-attachments/assets/f0529a6a-e281-49d9-90ff-0c9a6ede435e" />
 
 # fullcowl
 
@@ -11,7 +10,6 @@ A local vulnerability fix factory: prove the finding, patch it, verify the fix, 
 </div>
 
 ---
-<img width="1600" alt="fullcowl demo" src="docs/demo.svg" />
 
 ## Quickstart
 

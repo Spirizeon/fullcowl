@@ -9,6 +9,7 @@
   {% else %}
     <div class="error">OIDC is not configured. Set <code>FULLCOWL_OIDC_*</code> to enable the console, or use an API token with the JSON API.</div>
   {% endif %}
+  <p><a class="button" href="/demo">Explore the interactive dashboard preview</a></p>
   <pre class="snippet">curl http://localhost:8000/api/v1/cases \
   -H "Authorization: Bearer fc_..."</pre>
 </section>

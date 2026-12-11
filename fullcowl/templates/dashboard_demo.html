@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% block title %}Dashboard preview · Fullcowl{% endblock %}
+{% block body_class %}demo-body{% endblock %}
+{% block content %}
+<div class="demo-shell">
+  <aside class="demo-sidebar">
+    <div class="demo-workspace"><span class="workspace-icon">A</span><span><strong>Acme Engineering</strong><small>Workspace preview</small></span><span class="chevron">⌄</span></div>
+    <div class="sidebar-label">WORKSPACE</div>
+    <nav class="demo-nav" aria-label="Demo dashboard">
+      <button class="demo-nav-item active" data-view="overview"><span>◫</span> Overview</button>
+      <button class="demo-nav-item" data-view="findings"><span>⌕</span> Findings <b class="nav-count">12</b></button>
+      <button class="demo-nav-item" data-view="repositories"><span>⌘</span> Repositories <b class="nav-count">4</b></button>
+      <button class="demo-nav-item" data-view="activity"><span>◷</span> Activity</button>
+    </nav>
+    <div class="sidebar-label sidebar-label-lower">CONFIGURE</div>
+    <nav class="demo-nav" aria-label="Demo configuration">
+      <button class="demo-nav-item" data-view="integrations"><span>⤷</span> Integrations</button>
+      <button class="demo-nav-item" data-view="policies"><span>◇</span> Policies</button>
+      <button class="demo-nav-item" data-view="settings"><span>⚙</span> Settings</button>
+    </nav>
+    <div class="sidebar-bottom">
+      <div class="demo-user-avatar">JD</div>
+      <span><strong>Jordan Davis</strong><small>Admin · Demo account</small></span>
+      <button class="icon-button" data-action="profile" aria-label="Profile menu">···</button>
+    </div>
+  </aside>
+
+  <section class="demo-main">
+    <div class="demo-banner"><span class="demo-dot"></span> INTERACTIVE PREVIEW <span>Actions here are simulated. No repositories or security settings will be changed.</span><a href="/login">Set up your workspace →</a></div>
+    <div class="demo-content">
+      <div class="demo-breadcrumb"><span>Acme Engineering</span><span>/</span><strong id="view-breadcrumb">Overview</strong><span class="demo-live"><i></i> All systems operational</span></div>
+      <section class="demo-view active" id="view-overview">
+        <div class="demo-page-heading">
+          <div><p class="eyebrow">FRIDAY, DECEMBER 11, 2026</p><h1>Security overview</h1><p class="demo-subtitle">A clear view of your software security, from first finding to verified fix.</p></div>
+          <button class="demo-button demo-button-primary" data-action="scan"><span>＋</span> Run a scan</button>
+        </div>
+        <div class="demo-metrics">
+          <article class="metric-card"><div class="metric-top"><span>Open findings</span><span class="metric-symbol purple">⌕</span></div><div class="metric-number" id="open-findings-count">12</div><div class="metric-foot"><span class="trend-down">↓ 3</span> from last week</div></article>
+          <article class="metric-card"><div class="metric-top"><span>Fixes verified</span><span class="metric-symbol green">✓</span></div><div class="metric-number">28</div><div class="metric-foot"><span class="trend-up">↑ 8</span> this month</div></article>
+          <article class="metric-card"><div class="metric-top"><span>Repositories</span><span class="metric-symbol blue">⌘</span></div><div class="metric-number" id="repo-count">4</div><div class="metric-foot">All connected and monitored</div></article>
+          <article class="metric-card"><div class="metric-top"><span>Mean time to fix</span><span class="metric-symbol amber">◷</span></div><div class="metric-number">2.4 <small>days</small></div><div class="metric-foot"><span class="trend-down">↓ 18%</span> vs. previous month</div></article>
+        </div>
+        <div class="demo-overview-grid">
+          <article class="demo-card findings-card" id="overview-findings">
+            <div class="demo-card-heading"><div><h2>Needs attention</h2><p>Prioritized findings across your repositories</p></div><button class="text-button" data-view="findings">View all <span>→</span></button></div>
+            <div class="finding-list" id="finding-list">
+              <button class="finding-row" data-finding="SQL injection in search endpoint"><span class="severity-icon critical">!</span><span class="finding-copy"><strong>SQL injection in search endpoint</strong><small>api-service <i>·</i> src/search.py:84</small></span><span class="severity-label critical-text">Critical</span><span class="finding-age">2h ago</span><span class="row-arrow">›</span></button>
+              <button class="finding-row" data-finding="Hardcoded AWS access key"><span class="severity-icon high">!</span><span class="finding-copy"><strong>Hardcoded AWS access key</strong><small>billing-worker <i>·</i> config/settings.go:21</small></span><span class="severity-label high-text">High</span><span class="finding-age">5h ago</span><span class="row-arrow">›</span></button>
+              <button class="finding-row" data-finding="Path traversal in file download"><span class="severity-icon high">!</span><span class="finding-copy"><strong>Path traversal in file download</strong><small>api-service <i>·</i> src/files.py:142</small></span><span class="severity-label high-text">High</span><span class="finding-age">1d ago</span><span class="row-arrow">›</span></button>
+              <button class="finding-row" data-finding="Outdated lodash dependency"><span class="severity-icon medium">!</span><span class="finding-copy"><strong>Outdated lodash dependency</strong><small>web-frontend <i>·</i> package-lock.json</small></span><span class="severity-label medium-text">Medium</span><span class="finding-age">2d ago</span><span class="row-arrow">›</span></button>
+            </div>
+            <div class="finding-list-empty" hidden>No findings match this filter.</div>
+          </article>
+          <article class="demo-card activity-card" id="overview-activity">
+            <div class="demo-card-heading"><div><h2>Recent activity</h2><p>Latest work from your fix factory</p></div><button class="text-button" data-view="activity">See activity <span>→</span></button></div>
+            <div class="activity-list" id="activity-list">
+              <div class="activity-item"><span class="activity-icon activity-verified">✓</span><span><strong>Fix verified</strong><small>ReDoS in regex parser · api-service</small></span><time>14m</time></div>
+              <div class="activity-item"><span class="activity-icon activity-scan">⌕</span><span><strong>Scan completed</strong><small>web-frontend · 2 findings surfaced</small></span><time>1h</time></div>
+              <div class="activity-item"><span class="activity-icon activity-merged">↗</span><span><strong>Patch merged</strong><small>Weak password hashing · auth-service</small></span><time>3h</time></div>
+              <div class="activity-item"><span class="activity-icon activity-review">◉</span><span><strong>Approval requested</strong><small>SSRF in webhook handler · api-service</small></span><time>5h</time></div>
+            </div>
+            <div class="demo-coverage"><div><span>Fix verification rate</span><strong>94%</strong></div><div class="coverage-track"><span></span></div><small>28 of 30 proposed patches verified</small></div>
+          </article>
+        </div>
+        <article class="demo-card repo-card" id="overview-repositories">
+          <div class="demo-card-heading"><div><h2>Your repositories</h2><p>Connected sources monitored by Fullcowl</p></div><button class="text-button" data-view="repositories">Manage repositories <span>→</span></button></div>
+          <div class="repo-grid" id="repo-grid">
+            <div class="repo-tile"><span class="repo-mark mark-purple">A</span><span class="repo-meta"><strong>api-service</strong><small>acme / api-service</small></span><span class="repo-status"><i></i> Healthy</span><small class="repo-branch">main <b>·</b> scanned 14m ago</small><span class="repo-finding-count"><b>4</b> open</span><button class="repo-scan" data-action="scan" data-repo="api-service">Scan <span>↗</span></button></div>
+            <div class="repo-tile"><span class="repo-mark mark-blue">W</span><span class="repo-meta"><strong>web-frontend</strong><small>acme / web-frontend</small></span><span class="repo-status"><i></i> Healthy</span><small class="repo-branch">main <b>·</b> scanned 1h ago</small><span class="repo-finding-count"><b>3</b> open</span><button class="repo-scan" data-action="scan" data-repo="web-frontend">Scan <span>↗</span></button></div>
+            <div class="repo-tile"><span class="repo-mark mark-orange">B</span><span class="repo-meta"><strong>billing-worker</strong><small>acme / billing-worker</small></span><span class="repo-status"><i></i> Healthy</span><small class="repo-branch">main <b>·</b> scanned 5h ago</small><span class="repo-finding-count"><b>2</b> open</span><button class="repo-scan" data-action="scan" data-repo="billing-worker">Scan <span>↗</span></button></div>
+            <div class="repo-tile"><span class="repo-mark mark-green">A</span><span class="repo-meta"><strong>auth-service</strong><small>acme / auth-service</small></span><span class="repo-status"><i></i> Healthy</span><small class="repo-branch">main <b>·</b> scanned 1d ago</small><span class="repo-finding-count"><b>3</b> open</span><button class="repo-scan" data-action="scan" data-repo="auth-service">Scan <span>↗</span></button></div>
+          </div>
+        </article>
+      </section>
+
+      <section class="demo-view" id="view-findings">
+        <div class="demo-page-heading"><div><p class="eyebrow">SECURITY POSTURE</p><h1>Findings</h1><p class="demo-subtitle">Triage vulnerabilities and follow each fix through verification.</p></div><button class="demo-button demo-button-primary" data-action="scan">＋ Run a scan</button></div>
+        <article class="demo-card"><div class="demo-card-heading"><div><h2>All findings <span class="table-count">12</span></h2><p>Across 4 connected repositories</p></div><div class="table-tools"><input id="finding-search" type="search" placeholder="Search findings…" aria-label="Search findings"><select id="severity-filter" aria-label="Filter by severity"><option value="">All severities</option><option>Critical</option><option>High</option><option>Medium</option><option>Low</option></select></div></div>
+          <div class="demo-table-wrap"><table class="demo-table"><thead><tr><th>Finding</th><th>Repository</th><th>Severity</th><th>Status</th><th>Discovered</th><th></th></tr></thead><tbody id="findings-table">
+            <tr data-severity="Critical"><td><button class="table-link" data-finding="SQL injection in search endpoint">SQL injection in search endpoint</button><small>SQLAlchemy query uses unsafe string interpolation</small></td><td>api-service</td><td><span class="severity-label critical-text">Critical</span></td><td><span class="finding-state state-open">Open</span></td><td>2h ago</td><td><button class="more-button" data-action="finding-menu" aria-label="Finding actions">···</button></td></tr>
+            <tr data-severity="High"><td><button class="table-link" data-finding="Hardcoded AWS access key">Hardcoded AWS access key</button><small>Credential detected in application configuration</small></td><td>billing-worker</td><td><span class="severity-label high-text">High</span></td><td><span class="finding-state state-open">Open</span></td><td>5h ago</td><td><button class="more-button" data-action="finding-menu" aria-label="Finding actions">···</button></td></tr>
+            <tr data-severity="High"><td><button class="table-link" data-finding="Path traversal in file download">Path traversal in file download</button><small>Untrusted path reaches file open without validation</small></td><td>api-service</td><td><span class="severity-label high-text">High</span></td><td><span class="finding-state state-proving">Proving</span></td><td>1d ago</td><td><button class="more-button" data-action="finding-menu" aria-label="Finding actions">···</button></td></tr>
+            <tr data-severity="Medium"><td><button class="table-link" data-finding="Outdated lodash dependency">Outdated lodash dependency</button><small>Dependency version contains a known prototype pollution issue</small></td><td>web-frontend</td><td><span class="severity-label medium-text">Medium</span></td><td><span class="finding-state state-patch">Patch ready</span></td><td>2d ago</td><td><button class="more-button" data-action="finding-menu" aria-label="Finding actions">···</button></td></tr>
+            <tr data-severity="Low"><td><button class="table-link" data-finding="Verbose error response">Verbose error response</button><small>Internal exception details returned to clients</small></td><td>auth-service</td><td><span class="severity-label low-text">Low</span></td><td><span class="finding-state state-verified">Verified</span></td><td>3d ago</td><td><button class="more-button" data-action="finding-menu" aria-label="Finding actions">···</button></td></tr>
+          </tbody></table><div class="finding-list-empty table-empty" hidden>No findings match these filters.</div></div>
+        </article>
+      </section>
+
+      <section class="demo-view" id="view-repositories">
+        <div class="demo-page-heading"><div><p class="eyebrow">YOUR CODEBASE</p><h1>Repositories</h1><p class="demo-subtitle">Connect the code you want Fullcowl to continuously secure.</p></div><button class="demo-button demo-button-primary" data-action="add-repo">＋ Connect repository</button></div>
+        <article class="demo-card"><div class="demo-card-heading"><div><h2>Connected repositories</h2><p>4 active · Last scan 14 minutes ago</p></div><button class="demo-button" data-action="scan">Scan all</button></div><div class="repo-grid repo-grid-wide" id="repository-view-grid"></div></article>
+      </section>
+
+      <section class="demo-view" id="view-activity">
+        <div class="demo-page-heading"><div><p class="eyebrow">AUDIT TRAIL</p><h1>Activity</h1><p class="demo-subtitle">A timeline of scans, findings, decisions, and verified fixes.</p></div><button class="demo-button" data-action="export">↓ Export log</button></div>
+        <article class="demo-card"><div class="demo-card-heading"><div><h2>Recent events</h2><p>Workspace activity · Last 7 days</p></div><select aria-label="Activity time range"><option>Last 7 days</option><option>Last 30 days</option><option>All activity</option></select></div><div class="activity-list activity-full" id="activity-view-list"></div></article>
+      </section>
+
+      <section class="demo-view" id="view-integrations">
+        <div class="demo-page-heading"><div><p class="eyebrow">CONNECT YOUR TOOLCHAIN</p><h1>Integrations</h1><p class="demo-subtitle">Bring your identity, source control, and team workflows together.</p></div></div>
+        <div class="integration-grid">
+          <article class="demo-card integration-card"><span class="integration-logo github-logo">GH</span><div><h2>GitHub</h2><p>Connect repositories and open verified patch pull requests.</p></div><span class="connected-pill">Connected</span><button class="demo-button" data-action="integration" data-integration="GitHub">Manage connection</button></article>
+          <article class="demo-card integration-card"><span class="integration-logo oidc-logo">◎</span><div><h2>Single sign-on <span class="recommended">RECOMMENDED</span></h2><p>Use your organization's OIDC identity provider to sign in.</p></div><span class="not-connected">Not connected</span><button class="demo-button demo-button-primary" data-action="oidc">Configure OIDC</button></article>
+          <article class="demo-card integration-card"><span class="integration-logo slack-logo">#</span><div><h2>Slack</h2><p>Route critical findings and approval requests to your team.</p></div><span class="connected-pill">Connected</span><button class="demo-button" data-action="integration" data-integration="Slack">Manage connection</button></article>
+          <article class="demo-card integration-card"><span class="integration-logo jira-logo">J</span><div><h2>Jira</h2><p>Create and track remediation tickets from security cases.</p></div><span class="not-connected">Not connected</span><button class="demo-button" data-action="integration" data-integration="Jira">Connect Jira</button></article>
+        </div>
+      </section>
+
+      <section class="demo-view" id="view-policies">
+        <div class="demo-page-heading"><div><p class="eyebrow">GUARDRAILS</p><h1>Policies</h1><p class="demo-subtitle">Set the rules that every proposed fix must satisfy.</p></div><button class="demo-button demo-button-primary" data-action="new-policy">＋ New policy</button></div>
+        <article class="demo-card"><div class="demo-card-heading"><div><h2>Active policies</h2><p>Applied to all repositories in this workspace</p></div><span class="connected-pill">4 enforcing</span></div><div class="policy-list">
+          <div class="policy-row"><span class="policy-check">✓</span><span><strong>Require verified reproduction</strong><small>A fix must make the supplied vulnerability reproduction pass.</small></span><button class="toggle active" aria-label="Toggle verified reproduction policy"></button></div>
+          <div class="policy-row"><span class="policy-check">✓</span><span><strong>Require all tests to pass</strong><small>Run the repository test suite before a patch is eligible.</small></span><button class="toggle active" aria-label="Toggle test policy"></button></div>
+          <div class="policy-row"><span class="policy-check">✓</span><span><strong>Human approval before merge</strong><small>Never merge a security patch without an authorized reviewer.</small></span><button class="toggle active" aria-label="Toggle approval policy"></button></div>
+          <div class="policy-row"><span class="policy-check">✓</span><span><strong>Block critical findings from release</strong><small>Prevent a release while open critical findings remain.</small></span><button class="toggle active" aria-label="Toggle release policy"></button></div>
+        </div></article>
+      </section>
+
+      <section class="demo-view" id="view-settings">
+        <div class="demo-page-heading"><div><p class="eyebrow">WORKSPACE ADMIN</p><h1>Settings</h1><p class="demo-subtitle">Manage workspace identity, notifications, and access.</p></div><button class="demo-button demo-button-primary" data-action="save-settings">Save changes</button></div>
+        <div class="settings-grid"><article class="demo-card settings-card"><h2>Workspace profile</h2><p>Basic details for your Fullcowl workspace.</p><label>Workspace name<input value="Acme Engineering"></label><label>Workspace URL<input value="acme.fullcowl.dev"></label><label>Default branch<input value="main"></label></article>
+        <article class="demo-card settings-card"><h2>Notifications</h2><p>Choose which events should notify your team.</p><label class="setting-check"><span><strong>Critical findings</strong><small>Notify immediately when a critical issue is found.</small></span><input type="checkbox" checked></label><label class="setting-check"><span><strong>Approval requests</strong><small>Notify reviewers when a patch is ready.</small></span><input type="checkbox" checked></label><label class="setting-check"><span><strong>Weekly summary</strong><small>Send a weekly security posture digest.</small></span><input type="checkbox" checked></label></article></div>
+      </section>
+      <footer class="demo-footer"><span>Fullcowl</span><span>Security fixes you can prove.</span><a href="/login">Configure your real workspace →</a></footer>
+    </div>
+  </section>
+</div>
+
+<div class="demo-modal-backdrop" id="demo-modal" hidden>
+  <section class="demo-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <button class="modal-close" data-action="close-modal" aria-label="Close">×</button>
+    <div id="modal-content"></div>
+  </section>
+</div>
+<div class="demo-toast-region" id="demo-toasts" aria-live="polite"></div>
+<script src="/static/demo.js" defer></script>
+{% endblock %}

@@ -6,10 +6,10 @@
   <title>{% block title %}Fullcowl{% endblock %}</title>
   <link rel="stylesheet" href="/static/app.css">
 </head>
-<body>
+<body class="{% block body_class %}{% endblock %}">
   <header class="topbar">
     <a class="brand" href="/">
-      <span class="mark">◈</span>
+      <img class="brand-logo" src="/static/fullcowl-logo.png" alt="Fullcowl">
       <span>Fullcowl</span>
     </a>
     <span class="byline">Build security factories for AI-native teams</span>

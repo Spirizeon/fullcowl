@@ -39,6 +39,10 @@ docker compose up --build
 | Prometheus | http://localhost:9090 |
 | Grafana | http://localhost:3000 |
 
+To preview the management console without configuring OIDC, open
+http://localhost:8000/demo. It uses sample data; dashboard actions are simulated
+in your browser and do not change repositories or workspace configuration.
+
 The host must have Docker and gVisor installed (`runsc install`). The worker talks to
 Docker through a restricted socket proxy, not the raw socket. Set
 `FULLCOWL_SANDBOX_RUNTIME=runc` only for development; `runc` is not a security boundary.

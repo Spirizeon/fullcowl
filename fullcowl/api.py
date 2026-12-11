@@ -178,6 +178,11 @@ async def dashboard(request: Request, state: str | None = None, repository_id: s
     )
 
 
+@app.get("/demo", response_class=HTMLResponse)
+async def dashboard_demo(request: Request):
+    return render(request, "dashboard_demo.html", principal=None)
+
+
 def _form_json(form, name: str, default: dict | None = None) -> dict:
     raw = str(form.get(name) or "").strip()
     if not raw:

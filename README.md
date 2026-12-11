@@ -11,13 +11,13 @@ end-to-end vulnerability fix factories that hunt, analyze, fix and deploy with h
 
 ---
 
-Fullcowl turns scanner output into durable remediation cases. Every case runs through a
-Temporal workflow, executes untrusted code in a gVisor-backed container, verifies the
-fix with independent oracles, waits for a human security engineer, merges through a
-GitHub App, and emits a signed in-toto attestation over the evidence.
+Fullcowl is split into a small control plane, an isolated execution plane, and an
+evidence plane. The control plane decides what should happen; the execution plane
+touches untrusted repository code; the evidence plane makes the result verifiable after
+the case is closed.
 
-This is the production implementation. It assumes the stack described below is
-available. It is not the earlier standard-library demo.
+<img width="4096" height="2098" alt="WhatsApp Image 2026-12-11 at 5 43 25 PM" src="https://github.com/user-attachments/assets/7f432a65-dd5f-4294-b0c4-1b50a67cf495" />
+
 
 ## Quickstart
 
@@ -97,68 +97,6 @@ curl -X POST http://localhost:8000/api/v1/repositories/<uuid>/findings \
     "repro": {"kind": "command", "cmd": ["pytest", "-q", "tests/test_eval.py"]},
     "fix": {"kind": "patch", "diff": "diff --git a/src/app.py b/src/app.py\n..."}
   }'
-```
-
-## What it does
-
-A scanner reports a vulnerability. Fullcowl does not trust the report. It clones the
-base commit, runs a reproduction, and requires the reproduction to fail before the fix.
-If it cannot reproduce, the case becomes `UNPROVEN` and never reaches a patch. If it can,
-the factory applies a supplied or generated fix, runs verification oracles, records a
-policy decision, and waits for a human approval signal. Approval triggers a GitHub pull
-request and merge; attestation builds an evidence tarball, signs it with cosign, and
-stores the bundle with the case.
-
-The evidence is the product: finding, reproduction, patch digest, verification report,
-policy decisions, approval identity, merge commit, and a Sigstore bundle that verifies
-offline.
-
-## System design
-
-Fullcowl is split into a small control plane, an isolated execution plane, and an
-evidence plane. The control plane decides what should happen; the execution plane
-touches untrusted repository code; the evidence plane makes the result verifiable after
-the case is closed.
-
-```text
-                         GitHub App / CI / browser
-                                    |
-                                    v
-                         +----------------------+
-                         |  FastAPI (api)       |
-                         |  auth, API, webhook  |
-                         +----+-----------+-----+
-                              |           |
-                    Temporal  |           |  Postgres
-                    client    |           |  (RLS + audit)
-                              v           v
-                    +----------------+  +----------------+
-                    | Temporal       |  | Postgres       |
-                    | server + UI    |  | tenant rows    |
-                    +-------+--------+  +----------------+
-                            |
-                            | task queues
-                            v
-                    +----------------+
-                    | Worker         |
-                    | CaseWorkflow   |
-                    +--+---+---+---+--+
-                       |   |   |   |
-             +---------+   |   |   +----------+
-             |             |   |              |
-             v             v   v              v
-      +-----------+  +--------+  +------+  +----------+
-      | Scanners  |  | Docker |  | OPA  |  | S3/MinIO |
-      | Semgrep   |  | gVisor |  | Rego |  | evidence |
-      | Trivy     |  | runner |  |      |  | patches  |
-      | Gitleaks  |  +--------+  +------+  +----------+
-      +-----------+       |
-                          v
-                    GitHub App
-                    branch -> PR -> merge
-
-                    cosign + in-toto
-                    signs evidence.tar.gz
 ```
 
 ### Control plane
